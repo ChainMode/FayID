@@ -14,7 +14,7 @@ export interface PlatformRegistrationAttestation {
   domain: "ifay.fayid.platform-attestation.v1";
   registrationId: string;
   subjectId: string;
-  subjectKind: "IFAY_ID" | "COFAY_ID";
+  subjectKind: "IFAY_ID" | "COFAY_ID" | "CHANNEL_FACET";
   subjectPublicKeyHex: string;
   platformId: string;
   platformCategory: PlatformCategory;
@@ -225,3 +225,78 @@ export function createAuthExchangeProxyServer(options: {
   listen(): Promise<{ host: string; port: number; url: string; adminToken: string }>;
   close(): Promise<void>;
 };
+
+export const CHANNEL_FACET_PREFIX: "chn_";
+export const CHANNEL_FACET_DOMAIN: "ifay.fayid.channel-facet.v1";
+export const CHANNEL_FACET_DEFAULT_TTL_SEC: number;
+export const channelFacetErrorCodes: Readonly<Record<string, string>>;
+
+export interface ChannelFacetPublicDescriptor {
+  version: "1.0";
+  domain: "ifay.fayid.channel-facet.v1";
+  channelId: string;
+  channelPublicKeyHex: string;
+  platformId: string;
+  issuedAtSec: number;
+  expiresAtSec: number;
+}
+
+export interface ChannelFacetHandle {
+  version: "1.0";
+  domain: "ifay.fayid.channel-facet.v1";
+  channelId: string;
+  platformId: string;
+  epochNonceHex: string;
+  publicKeyRaw: Buffer;
+  publicKeyHex: string;
+  issuedAtSec: number;
+  expiresAtSec: number;
+  readonly destroyed: boolean;
+  readonly destroyedAtSec: number | null;
+  signPayload(payloadBytes: Uint8Array): Buffer;
+  signJson(obj: unknown): Buffer;
+  destroy(nowSec?: number): { ok: true; value: { channelId: string; platformId: string; destroyed: true; destroyedAtSec: number } };
+  toPublicDescriptor(): ChannelFacetPublicDescriptor;
+}
+
+export function normalizeChannelPlatformId(platformId: string): { ok: true; value: string } | { ok: false; error: string };
+export function parseChannelFacetId(input: string): { ok: true; value: { kind: "CHANNEL_FACET"; value: string } } | { ok: false; error: string };
+export function matchesChannelFacetPublicKey(channelId: string, publicKeyRawOrHex: Uint8Array | string): boolean;
+export function deriveChannelFacet(input: {
+  masterSeed: Uint8Array;
+  ownerFayId: string;
+  platformId: string;
+  epochNonce?: Uint8Array | string;
+  issuedAtSec?: number;
+  ttlSec?: number;
+}): { ok: true; value: ChannelFacetHandle } | { ok: false; error: string };
+export function verifyChannelFacetSignature(input: {
+  channelId: string;
+  channelPublicKeyHex: string;
+  payloadBytes: Uint8Array;
+  signatureHex: string | Uint8Array;
+  revocationList?: MonotonicRevocationList | null;
+}): { ok: true; value: { channelId: string; channelPublicKeyHex: string } } | { ok: false; error: string };
+
+export class ChannelFacetVault {
+  ownerFayId: string;
+  revocationList: MonotonicRevocationList | null;
+  constructor(options: { masterSeed: Uint8Array; ownerFayId: string; revocationList?: MonotonicRevocationList | null });
+  openPlatformFacet(
+    platformId: string,
+    options?: { epochNonce?: Uint8Array | string; issuedAtSec?: number; ttlSec?: number },
+  ): { ok: true; value: ChannelFacetHandle } | { ok: false; error: string };
+  burnPlatformFacet(
+    platformId: string,
+    options?: { revocationList?: MonotonicRevocationList; reason?: string; nowSec?: number },
+  ): { ok: true; value: { channelId: string; platformId: string; burnedAtSec: number; reason: string } } | { ok: false; error: string };
+  rotatePlatformFacet(
+    platformId: string,
+    options?: { epochNonce?: Uint8Array | string; issuedAtSec?: number; ttlSec?: number; reason?: string; revocationList?: MonotonicRevocationList },
+  ): { ok: true; value: { facet: ChannelFacetHandle; previousBurned: { channelId: string; platformId: string; burnedAtSec: number; reason: string } | null } } | { ok: false; error: string };
+  getActiveFacet(platformId: string): ChannelFacetHandle | null;
+  getFacetById(channelId: string): ChannelFacetHandle | null;
+  isFacetActive(channelId: string): boolean;
+  listActiveFacets(): ChannelFacetPublicDescriptor[];
+  listBurnedFacets(): Array<{ channelId: string; platformId: string; burnedAtSec: number; reason: string }>;
+}

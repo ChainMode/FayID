@@ -8,6 +8,7 @@ import {
   parseCanonicalFayID,
   verifyEd25519Signature,
 } from "./fayid-toolkit.mjs";
+import { matchesChannelFacetPublicKey, parseChannelFacetId } from "./channel-facet.mjs";
 
 export const PLATFORM_CATEGORIES = Object.freeze({
   REAL_NAME: "REAL_NAME",
@@ -67,6 +68,9 @@ export function containsPlaintextHumanId(value) {
  * @returns {boolean}
  */
 export function matchesSelfCertifyingPublicKey(entityId, publicKeyRawOrHex) {
+  if (typeof entityId === "string" && entityId.trim().toLowerCase().startsWith("chn_")) {
+    return matchesChannelFacetPublicKey(entityId, publicKeyRawOrHex);
+  }
   const parsed = parseCanonicalFayID(entityId);
   if (!parsed.ok) return false;
   if (
@@ -293,10 +297,15 @@ export function issuePlatformRegistration({
   expiresAtSec = issuedAtSec + 86400 * 30,
   registry = null,
 }) {
-  const parsedSubject = parseCanonicalFayID(subjectId);
+  const parsedSubject =
+    typeof subjectId === "string" && subjectId.trim().toLowerCase().startsWith("chn_")
+      ? parseChannelFacetId(subjectId)
+      : parseCanonicalFayID(subjectId);
   if (
     !parsedSubject.ok ||
-    (parsedSubject.value.kind !== "IFAY_ID" && parsedSubject.value.kind !== "COFAY_ID")
+    (parsedSubject.value.kind !== "IFAY_ID" &&
+      parsedSubject.value.kind !== "COFAY_ID" &&
+      parsedSubject.value.kind !== "CHANNEL_FACET")
   ) {
     if (parsedSubject.ok && parsedSubject.value.kind === "HUMAN_ID") {
       return err(registrationErrorCodes.HUMAN_ID_PLAINTEXT_FORBIDDEN);
@@ -447,11 +456,17 @@ export function verifyPlatformRegistration(attestation, options = {}) {
       return err(registrationErrorCodes.HUMAN_ID_PLAINTEXT_FORBIDDEN);
     }
 
-    const parsedSubject = parseCanonicalFayID(attestation.subjectId);
+    const parsedSubject =
+      typeof attestation.subjectId === "string" &&
+      attestation.subjectId.trim().toLowerCase().startsWith("chn_")
+        ? parseChannelFacetId(attestation.subjectId)
+        : parseCanonicalFayID(attestation.subjectId);
     const parsedPlatform = parseCanonicalFayID(attestation.platformId);
     if (
       !parsedSubject.ok ||
-      (parsedSubject.value.kind !== "IFAY_ID" && parsedSubject.value.kind !== "COFAY_ID") ||
+      (parsedSubject.value.kind !== "IFAY_ID" &&
+        parsedSubject.value.kind !== "COFAY_ID" &&
+        parsedSubject.value.kind !== "CHANNEL_FACET") ||
       !parsedPlatform.ok ||
       parsedPlatform.value.kind !== "ORGANIZATION_ID"
     ) {

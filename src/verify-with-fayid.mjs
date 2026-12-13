@@ -18,6 +18,7 @@ import {
   registrationErrorCodes,
   verifyPlatformRegistration,
 } from "./platform-registration.mjs";
+import { parseChannelFacetId } from "./channel-facet.mjs";
 
 export const HTTP_AUTH_DOMAIN = "ifay.fayid.http-auth.v1";
 export const DYNAMIC_PRESENTATION_DOMAIN = "ifay.fayid.dynamic-presentation.v1";
@@ -508,11 +509,15 @@ export function createFayIdVerifier(options = {}) {
       consumedDynamicCodes.add(normDyn.value.canonical);
       dynamicCodeUsed = normDyn.value.raw;
     } else {
-      // Branch 2: Direct Holder-of-Key `ifay_...` or `cofay_...`
-      const parsed = parseCanonicalFayID(normPresenter);
+      // Branch 2: Direct Holder-of-Key `ifay_...`, `cofay_...`, or channel-scoped `chn_...`
+      const parsed = normPresenter.startsWith("chn_")
+        ? parseChannelFacetId(normPresenter)
+        : parseCanonicalFayID(normPresenter);
       if (
         !parsed.ok ||
-        (parsed.value.kind !== "IFAY_ID" && parsed.value.kind !== "COFAY_ID")
+        (parsed.value.kind !== "IFAY_ID" &&
+          parsed.value.kind !== "COFAY_ID" &&
+          parsed.value.kind !== "CHANNEL_FACET")
       ) {
         return err(errorCodes.MALFORMED_FAYID_STRING);
       }

@@ -7,7 +7,7 @@
 
 **FayID** (`1.0` Final, edition `2025-10-25`) is the self-sovereign (Holder-of-Key) cryptographic identity, stealth opt-in platform registration, and legacy credential vault protocol of the **iFay** ecosystem. It binds every personal `iFay` (`1:N`, non-transferably) to a single **Human Prime** (`hid_`) and every public-role `coFay` in a single ownership layer to one accountable `HumanID` (`hid_`) or `OrganizationID` (`org_`).
 
-> **Version & Distribution Alignment**: Normative Specification = **`FayID 1.0` (`2025-10-25`)** · Reference Toolkit & `Auth Exchange` Release = **[`v1.1.0`](https://github.com/ChainMode/FayID/releases/tag/v1.1.0)** (`package.json` `1.1.0`, distributed via GitHub Release / source ESM).
+> **Version & Distribution Alignment**: Normative Specification = **`FayID 1.0` (`2025-10-25`)** · Reference Toolkit, `chn_` Channel Facet Vault & `Auth Exchange` Release = **[`v1.2.0`](https://github.com/ChainMode/FayID/releases/tag/v1.2.0)** (`package.json` `1.2.0`, distributed via GitHub Release / source ESM).
 
 ## Canonical Identifier Format
 
@@ -19,6 +19,7 @@ All cryptographic FayID identifiers follow `<prefix>_<lowercase-rfc4648-base32-n
 | `ifay_` | `IFayID` | Individual `Fay` strictly paired `1:N` and non-transferably with its owning `HumanID` |
 | `cofay_` | `CoFayID` | Shared-role `Fay` bound directly in a single layer to a `HumanID` or `OrganizationID`, with orthogonal `managers: iFayID[]` |
 | `org_` | `OrganizationID` | Accountable organizational entity with a natural-person `Steward` (`hid_`) in a mutual-consent single-parent acyclic tree |
+| `chn_` | `ChannelFacet` | Unlinkable 1-platform-1-facet temporary identity (`ifay.fayid.channel-facet.v1`) shielding root `ifay_` on external platforms, with unilateral local key destruction on `SEVER` |
 | `dyn_` / `dync_` | `DynamicCode` | Short-lived (`<= 600s`), single-use, nonce-salted unlinkable presentation token for `hid_`, `ifay_`, or `cofay_` |
 | `reg_` | `PlatformRegistration` | Dual-signed opt-in platform registration attestation (`REAL_NAME`, `EXPERT`, `COMMERCE`, `SERVICE`) |
 | `vrf_` | `VerificationCode` | Offline-verifiable Ed25519 verification receipt bound to scoped Auth Exchange checks |
@@ -50,6 +51,21 @@ http.createServer(async (req, res) => {
   if (!(await verifyFayId(req, res)).ok) return; // Rejects forged, replayed, or IDENTITY_REVOKED requests
   res.end(JSON.stringify({ verifiedCaller: req.fayid.subjectRef }));
 }).listen(3000);
+```
+
+### Channel-Scoped Temporary Identity (`chn_` / 1-Platform-1-Facet)
+
+When going online on third-party platforms (job boards, vertical directories, communities), `ChannelFacetVault` derives a platform-isolated `chn_<base32>` Ed25519 keypair via `HKDF-SHA256` (`ifay.fayid.channel-facet.v1`) so root `hid_` and `ifay_` are **never** exposed externally and burning one platform's facet has zero blast radius on any other platform:
+
+```js
+import { ChannelFacetVault, MonotonicRevocationList, deriveEntityKeypair } from "./src/index.mjs";
+
+const revocationList = new MonotonicRevocationList();
+const ifayKey = deriveEntityKeypair(masterSeed, "ifay", "personal-01").value;
+const facetVault = new ChannelFacetVault({ masterSeed, ownerFayId: ifayKey.entityId, revocationList });
+
+const { value: jobFacet } = facetVault.openPlatformFacet("org_zhipin"); // chn_... (strictly 1 active facet per platform)
+facetVault.burnPlatformFacet("org_zhipin", { reason: "sever-channel" }); // zeroes 32B key seed locally & revokes immediately
 ```
 
 ### Stealth-by-Default & Opt-In Platform Registration
